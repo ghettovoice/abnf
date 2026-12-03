@@ -1,0 +1,1 @@
+../../.agents/rules/go_error_guide.md

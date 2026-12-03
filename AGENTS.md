@@ -1,72 +1,25 @@
 # AGENTS.md
 
-This document provides quick access to the main development guidelines and style
-guides for the abnf project. All contributors and AI agents should follow these
-guidelines when working on the codebase.
+This file is the entry point for agent instructions in `abnf`.
 
-## Core Guidelines
+## Rules
 
-### Go Base Style Guide
+Edit the canonical rule files in `.agents/rules/`. Devin loads the same files
+through relative symlinks in `.devin/rules/`; do not maintain separate copies.
+Read the rules relevant to your task before making changes.
 
-**File:** `.devin/rules/go_base_guide.md`
+- [Go style](.agents/rules/go_base_guide.md): naming, formatting, and package organization.
+- [Go testing](.agents/rules/go_test_guide.md): test structure, fixtures, and assertions.
+- [Go error handling](.agents/rules/go_error_guide.md): validation, wrapping, and error inspection.
+- [Lint compliance](.agents/rules/golangci_lint_compliance.md): required checks for Go changes.
+- [Commit messages](.agents/rules/commit_message.md): follow when preparing a commit.
 
-Comprehensive Go coding style guidelines based on Google's Go Style Guide with
-project-specific additions. Covers:
+## Verification
 
-- Naming conventions (packages, functions, variables, constants)
-- Code organization and file structure
-- Import management
-- Error handling patterns
-- Concurrency best practices
-- Performance considerations
-- Documentation standards
+Use the Go version specified in [go.mod](go.mod). For Go changes:
 
-### Go Testing Style Guide
+- Run `make test` for race-enabled tests with vet and coverage.
+- Run `golangci-lint run ./...` (or `make lint`) using [.golangci.yml](.golangci.yml).
+- Run `make check` to include the vulnerability check alongside tests and lint.
 
-**File:** `.devin/rules/go_test_guide.md`
-
-Testing conventions and best practices for the project. Includes:
-
-- Test naming conventions
-- Table-driven test patterns
-- Test doubles and helpers
-- Test organization and structure
-- Benchmark and example guidelines
-- Error message standards
-- Mock and stub reuse practices
-
-### golangci-lint Compliance
-
-**File:** `.devin/rules/golangci_lint_compliance.md`
-
-Mandatory linting requirements for all code changes. Specifies:
-
-- Required actions after code modifications
-- Common issues to address (imports, naming, error handling)
-- Integration with development workflow
-- Exception handling guidelines
-- Tool configuration details
-
-## Usage Guidelines
-
-1. **Before making changes:** Read the relevant guidelines from the files above
-2. **During development:** Follow the coding standards and conventions outlined
-3. **After changes:** Run `golangci-lint run ./...` to ensure compliance
-4. **Before committing:** Verify all guidelines have been followed
-
-## Quick Reference Commands
-
-```bash
-# Run linter to check compliance
-golangci-lint run ./...
-# or
-make lint
-
-# Run all tests
-go test -race -vet=all -timeout=30s ./...
-# or
-make test
-
-# Apply automatic fixes
-go fix ./...
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the contribution workflow.
