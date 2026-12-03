@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          # GITHUB_TOKEN cannot bypass the ruleset requiring PRs; a PAT from a
+          # bypass actor (repo owner) is needed for the direct release push.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
       - name: Set up Go
         uses: actions/setup-go@v7.1.0
         with:
