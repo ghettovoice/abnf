@@ -1,0 +1,128 @@
+name: Release
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump type (auto detects minor on feat commits)"
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+  schedule:
+    # Every Monday at 06:00 UTC
+    - cron: "0 6 * * 1"
+concurrency:
+  group: release
+jobs:
+  release:
+    name: Tag release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+      - name: Check for changes since last tag
+        id: check
+        run: |
+          set -euo pipefail
+          last_tag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          if [ -z "$last_tag" ]; then
+            echo "No semver tag found, nothing to do" >&2
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count=$(git rev-list --count "$last_tag"..HEAD)
+          echo "Last tag: $last_tag, commits since: $count"
+          echo "last_tag=$last_tag" >> "$GITHUB_OUTPUT"
+          if [ "$count" -eq 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Determine bump type
+        if: steps.check.outputs.skip == 'false'
+        id: type
+        run: |
+          set -euo pipefail
+          bump="${{ github.event.inputs.bump || 'auto' }}"
+          if [ "$bump" = "auto" ]; then
+            last_tag="${{ steps.check.outputs.last_tag }}"
+            subjects=$(git log --format=%s "$last_tag"..HEAD)
+            unknown=$(printf '%s\n' "$subjects" | grep -vE '^(feat|fix|hotfix|tweak|refactor|perf|docs|test|style|chore|ci|build|release)(\(.+\))?!?:|^Bump ' || true)
+            if [ -n "$unknown" ]; then
+              echo "Unknown commit subjects since $last_tag, skipping auto-release:" >&2
+              echo "$unknown" >&2
+              echo "Run the workflow manually with an explicit bump type to release." >&2
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            breaking=false
+            if printf '%s\n' "$subjects" | grep -qE '^(feat|fix|hotfix|tweak|refactor|perf|docs|test|style|chore|ci|build|release)(\(.+\))?!:'; then
+              breaking=true
+            elif git log --format=%B "$last_tag"..HEAD | grep -qE 'BREAKING[ -]CHANGE:'; then
+              breaking=true
+            fi
+            if [ "$breaking" = "true" ]; then
+              # Pre-1.0 breaking changes bump minor; after v1.0.0 they bump major.
+              if [ "$(echo "$last_tag" | cut -d. -f1)" = "v0" ]; then
+                bump=minor
+              else
+                bump=major
+              fi
+            elif printf '%s\n' "$subjects" | grep -qE '^feat(\(.+\))?:'; then
+              bump=minor
+            elif printf '%s\n' "$subjects" | grep -qE '^(fix|hotfix|tweak|refactor|perf|build)(\(.+\))?:|^Bump '; then
+              bump=patch
+            else
+              echo "Only non-shipping changes (docs/test/style/chore/ci/release) since $last_tag, no release needed"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Bump type: $bump"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+      - name: Test
+        if: steps.check.outputs.skip == 'false' && steps.type.outputs.skip != 'true'
+        run: sudo env "PATH=$PATH" make test
+      - name: Bump version
+        if: steps.check.outputs.skip == 'false' && steps.type.outputs.skip != 'true'
+        id: bump
+        run: |
+          set -euo pipefail
+          last_tag="${{ steps.check.outputs.last_tag }}"
+          case "${{ steps.type.outputs.bump }}" in
+            major) next_tag=$(echo "$last_tag" | awk -F. '{printf "v%d.0.0", substr($1, 2) + 1}') ;;
+            minor) next_tag=$(echo "$last_tag" | awk -F. '{printf "%s.%d.0", $1, $2 + 1}') ;;
+            *)     next_tag=$(echo "$last_tag" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}') ;;
+          esac
+          echo "next_tag=$next_tag" >> "$GITHUB_OUTPUT"
+          sed -i "s/^const VERSION = \".*\"/const VERSION = \"$next_tag\"/" abnf.go
+          grep '^const VERSION' abnf.go
+      - name: Commit, tag, and push
+        if: steps.check.outputs.skip == 'false' && steps.type.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          next_tag="${{ steps.bump.outputs.next_tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add abnf.go
+          git commit -m "Release $next_tag"
+          git tag -a "$next_tag" -m "Release $next_tag"
+          git push --follow-tags origin HEAD:master
+      - name: Create GitHub release
+        if: steps.check.outputs.skip == 'false' && steps.type.outputs.skip != 'true'
+        run: gh release create "$NEXT_TAG" --title "Release $NEXT_TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_TAG: ${{ steps.bump.outputs.next_tag }}
