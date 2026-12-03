@@ -63,9 +63,18 @@ jobs:
             subjects=$(git log --format=%s "$last_tag"..HEAD)
             unknown=$(git log --format='%h %s' "$last_tag"..HEAD | grep -vE '^[0-9a-f]+ (feat|fix|hotfix|tweak|refactor|perf|docs|test|style|chore|ci|build|release)(\(.+\))?!?:|^[0-9a-f]+ Bump ' || true)
             if [ -n "$unknown" ]; then
-              echo "Unknown commits since $last_tag, skipping auto-release:" >&2
-              echo "$unknown" >&2
-              echo "Run the workflow manually with an explicit bump type to release." >&2
+              echo "::warning::Unknown commits since $last_tag, skipping auto-release"
+              echo "$unknown" | while IFS= read -r line; do echo "::warning::$line"; done
+              echo "::warning::Run the workflow manually with an explicit bump type to release"
+              {
+                echo "## :warning: Auto-release skipped"
+                echo ""
+                echo "Unrecognized commits since \`$last_tag\`:"
+                echo ""
+                printf '%s\n' "$unknown" | sed 's/.*/- `&`/'
+                echo ""
+                echo "Run the workflow manually with an explicit bump type to release."
+              } >> "$GITHUB_STEP_SUMMARY"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -87,7 +96,7 @@ jobs:
             elif printf '%s\n' "$subjects" | grep -qE '^(fix|hotfix|tweak|refactor|perf|build)(\(.+\))?:|^Bump '; then
               bump=patch
             else
-              echo "Only non-shipping changes (docs/test/style/chore/ci/release) since $last_tag, no release needed"
+              echo "::notice::Only non-shipping changes (docs/test/style/chore/ci/release) since $last_tag, no release needed"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
