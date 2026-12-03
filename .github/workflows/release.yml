@@ -61,9 +61,9 @@ jobs:
           if [ "$bump" = "auto" ]; then
             last_tag="${{ steps.check.outputs.last_tag }}"
             subjects=$(git log --format=%s "$last_tag"..HEAD)
-            unknown=$(printf '%s\n' "$subjects" | grep -vE '^(feat|fix|hotfix|tweak|refactor|perf|docs|test|style|chore|ci|build|release)(\(.+\))?!?:|^Bump ' || true)
+            unknown=$(git log --format='%h %s' "$last_tag"..HEAD | grep -vE '^[0-9a-f]+ (feat|fix|hotfix|tweak|refactor|perf|docs|test|style|chore|ci|build|release)(\(.+\))?!?:|^[0-9a-f]+ Bump ' || true)
             if [ -n "$unknown" ]; then
-              echo "Unknown commit subjects since $last_tag, skipping auto-release:" >&2
+              echo "Unknown commits since $last_tag, skipping auto-release:" >&2
               echo "$unknown" >&2
               echo "Run the workflow manually with an explicit bump type to release." >&2
               echo "skip=true" >> "$GITHUB_OUTPUT"
